@@ -1157,9 +1157,30 @@ function scanWhy(){
 /* ---------- Motore di lettura: Gemini ---------- */
 const API_IMG_TYPES = ['image/jpeg','image/png','image/webp','image/gif'];
 async function apiSample(){ throw { code:'unavailable' }; }
+/** Ruota la foto di 90° (gradi positivi = orario) e la ridimensiona. */
+async function rotateImage(blob, deg, maxSide){
+  const url = URL.createObjectURL(blob);
+  try{
+    const img = await new Promise((ok, ko) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ko(new Error('immagine non leggibile')); im.src = url; });
+    const w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, (maxSide || 1800) / Math.max(w, h)), c = document.createElement('canvas');
+    const sw = Math.round(w * k), sh = Math.round(h * k), turn = Math.abs(deg) % 180 === 90;
+    c.width = turn ? sh : sw; c.height = turn ? sw : sh;
+    const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(img, -sw / 2, -sh / 2, sw, sh);
+    return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+  }finally{ URL.revokeObjectURL(url); }
+}
+async function imgDims(blob){ try{ const b = await createImageBitmap(blob); const d = { w:b.width, h:b.height }; if(b.close) b.close(); return d; }catch(e){ return null; } }
 apiSample.json = async (prompt, o) => {
-  let r = await geminiJson(prompt, o);
   const noAmount = x => !x || (x.importo == null && x.totale == null);
+  const dim = await imgDims(o.images), wide = !!dim && dim.w > dim.h * 1.1;
+  let r;
+  if(wide){   // foto in orizzontale: gli scontrini sono alti e stretti, quindi spesso sono fotografati di lato; invio anche la versione ruotata
+    try{
+      const rot = await rotateImage(o.images, -90, 1800);
+      r = await geminiJson(prompt + ' ATTENZIONE: ti invio la stessa foto due volte, la prima nell’orientamento originale e la seconda ruotata di 90° in senso antiorario. Leggi la versione in cui il testo risulta dritto e ignora l’altra.', Object.assign({}, o, { images:[o.images, rot] }));
+    }catch(e){ if(e && ['cancelled','bad_key','no_key','rate_limited','upstream_error','bad_model','network'].indexOf(e.code) > -1) throw e; r = null; }
+  }
+  if(!wide || noAmount(r)) r = await geminiJson(prompt, o);
   if(noAmount(r)){   // importo non trovato: secondo tentativo, foto più grande e richiesta mirata
     try{
       const big = await prepImage(o.images, 2000);
@@ -1213,14 +1234,16 @@ async function geminiAsk(parts, maxTokens, signal, asJson){
 const geminiText = d => ((d && d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || []).map(p => p.text || '').join('');
 async function geminiJson(prompt, o){
   const ask = async bl => {
-    const b64 = (await readDataURL(bl)).split(',')[1];
-    return geminiAsk([{ inline_data:{ mime_type:bl.type || 'image/jpeg', data:b64 } }, { text:prompt + ' Rispondi solo con l’oggetto JSON.' }], 1024, o.signal, true);
+    const parts = [];
+    for(const b of (Array.isArray(bl) ? bl : [bl])) parts.push({ inline_data:{ mime_type:b.type || 'image/jpeg', data:(await readDataURL(b)).split(',')[1] } });
+    parts.push({ text:prompt + ' Rispondi solo con l’oggetto JSON.' });
+    return geminiAsk(parts, 1024, o.signal, true);
   };
   let d;
   try{ d = await ask(o.images); }
   catch(e){
     if(!(e && e.code === 'api_error' && e.status === 400 && /image|base64|media|size|large|payload/i.test(e.message || ''))) throw e;
-    d = await ask(await prepImage(o.images, 1100));
+    d = await ask(Array.isArray(o.images) ? await Promise.all(o.images.map(x => prepImage(x, 1100))) : await prepImage(o.images, 1100));
   }
   const txt = geminiText(d), r = parseLooseJSON(txt);
   if(!r) throw { code:'invalid_json', text:txt };

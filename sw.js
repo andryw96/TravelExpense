@@ -1,5 +1,5 @@
 /* Service worker: l'app funziona anche senza rete. Cambia CACHE per forzare l'aggiornamento dei file. */
-const CACHE = 'distinta-v17';
+const CACHE = 'distinta-v18';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
