@@ -1129,7 +1129,7 @@ function scanErr(e){
     case 'images_unavailable': return 'Questa visualizzazione non consente di inviare foto a Claude.';
     case 'image_rejected': return 'Foto non accettata (troppo grande o non leggibile). Prova con un’altra foto.';
     case 'invalid_json': case 'empty_completion': case 'refused': return 'Non sono riuscito a leggere il documento. Riprova con una foto più nitida e ben illuminata.';
-    case 'upstream_error': return 'Errore temporaneo del servizio. Riprova tra poco.';
+    case 'upstream_error': return 'Errore temporaneo del servizio Google' + (e && e.status ? ' (' + e.status + (e.message ? ': ' + String(e.message).slice(0,120) : '') + ')' : '') + '. Riprova tra poco.';
     default: return 'Lettura non riuscita' + (c ? ' (' + c + ')' : '') + (e && e.message ? ': ' + String(e.message).slice(0,200) : '') + '.';
   }
 }
@@ -1176,7 +1176,11 @@ async function geminiAsk(parts, maxTokens, signal, asJson){
       geminiModelOk = model; if(S.settings.geminiModelOk !== model){ S.settings.geminiModelOk = model; save(); }
       d._model = model; return d;
     }
-    catch(e){ last = e; if(!e || e.code !== 'bad_model') throw e; }
+    catch(e){
+      last = e;
+      if(!e || ['bad_model','upstream_error','rate_limited'].indexOf(e.code) === -1) throw e;   // modello ritirato, sovraccarico o quota esaurita: si prova il successivo
+      if(e.code === 'upstream_error' && !e._retried){ e._retried = true; await new Promise(r => setTimeout(r, 1200)); try{ const d2 = await geminiPost(model, { contents:[{ role:'user', parts }], generationConfig:cfg }, signal); geminiModelOk = model; d2._model = model; return d2; }catch(e2){ last = e2; if(!e2 || ['bad_model','upstream_error','rate_limited'].indexOf(e2.code) === -1) throw e2; } }
+    }
   }
   throw last;
 }
