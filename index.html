@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Trasferte">
+<meta name="apple-mobile-web-app-title" content="TravelExpense">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon.ico" sizes="48x48">
@@ -1144,7 +1144,7 @@ const API_IMG_TYPES = ['image/jpeg','image/png','image/webp','image/gif'];
 async function apiSample(){ throw { code:'unavailable' }; }
 apiSample.json = (prompt, o) => geminiJson(prompt, o);
 /* ---------- Gemini (Google AI Studio, piano gratuito) ---------- */
-const GEMINI_MODELS = ['gemini-2.5-flash','gemini-2.0-flash','gemini-flash-latest'];
+const GEMINI_MODELS = ['gemini-flash-latest','gemini-3.6-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-2.5-flash'];   // se uno viene ritirato da Google si passa al successivo
 let geminiModelOk = '';
 const hasKey = () => ((S.settings.geminiKey || '').trim() !== '');
 async function geminiPost(model, body, signal){
@@ -1164,7 +1164,7 @@ async function geminiPost(model, body, signal){
 }
 async function geminiAsk(parts, maxTokens, signal, asJson){
   const warm = geminiModelOk || S.settings.geminiModelOk || '';
-  const chosen = (S.settings.geminiModel || '').trim(), list = chosen ? [chosen] : (warm ? [warm] : []).concat(GEMINI_MODELS.filter(m => m !== warm));
+  const chosen = (S.settings.geminiModel || '').trim(), list = chosen ? [chosen].concat(GEMINI_MODELS.filter(m => m !== chosen)) : (warm ? [warm] : []).concat(GEMINI_MODELS.filter(m => m !== warm));
   const cfg = { temperature:0, maxOutputTokens:maxTokens }; if(asJson) cfg.responseMimeType = 'application/json';
   let last;
   for(const model of list){
